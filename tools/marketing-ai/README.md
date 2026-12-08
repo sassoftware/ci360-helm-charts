@@ -340,7 +340,7 @@ Gather the deployment-specific configuration values that are listed in the follo
   <p>s3:///mai/logs/local-agent</p>
   </td>
   <td>
-  <p>wasb://airflow-logs@.blob.core.windows.net/logs</p>
+  <p>wasb-airflow-logs</p>
   </td>
   <td>
   <p>gs://&lt;bucket&gt;/mai/logs</p>
@@ -753,6 +753,16 @@ Gather the deployment-specific configuration values that are listed in the follo
      --resource-group "<azure resource group name>" \
      --issuer "<Azure cluster -> Settings -> Security Configuration -> OpenID Connect (OIDC) -> Issuer URL>" \
      --subject "system:serviceaccount:<your-namespace>:ci360-analytic-mai-airflow-api-server" \
+     --audience "api://AzureADTokenExchange"
+   ```
+
+   ```sh
+   az identity federated-credential create \
+     --name "dag-processor-sa-<your-namespace>" \
+     --identity-name "<user created Managed Identity Name>" \
+     --resource-group "<azure resource group name>" \
+     --issuer "<Azure cluster -> Settings -> Security Configuration -> OpenID Connect (OIDC) -> Issuer URL>" \
+     --subject "system:serviceaccount:<your-namespace>:ci360-analytic-mai-airflow-dag-processor" \
      --audience "api://AzureADTokenExchange"
    ```
 
@@ -1544,14 +1554,44 @@ Here are the upgrade steps for the SAS 360 Marketing AI Local Agent deployment:
    
    For details about Helm values, refer to the [Update the Helm values section](#update-the-helm-values).
 
-   Update values-<aws|azure>.yaml with any new configuration requirements
+   Update values-<aws|azure|gcp>.yaml with any new configuration requirements
 
-4. Execute the Upgrade
+4. Grant Cloud Identity Access to the Airflow DAG Processor (existing deployments)
+
+   Newer chart versions annotate the Airflow DAG processor service account with the same cloud identity that the
+   API server and workers use. Complete the step for your cloud provider **before** you run the upgrade. Otherwise
+   the DAG processor cannot authenticate to cloud storage.
+
+   * **Azure:** Create a federated credential for the DAG processor service account under your Managed Identity.
+     Use the same placeholders as in [Configure the Kubernetes Environment](#configure-the-kubernetes-environment),
+     step 3.
+
+     ```sh
+     az identity federated-credential create \
+       --name "dag-processor-sa-<your-namespace>" \
+       --identity-name "<user created Managed Identity Name>" \
+       --resource-group "<azure resource group name>" \
+       --issuer "<Azure cluster -> Settings -> Security Configuration -> OpenID Connect (OIDC) -> Issuer URL>" \
+       --subject "system:serviceaccount:<your-namespace>:ci360-analytic-mai-airflow-dag-processor" \
+       --audience "api://AzureADTokenExchange"
+     ```
+
+   * **AWS:** Confirm that the trust policy of your IAM role allows the Airflow service accounts
+     (`ci360-analytic-mai-airflow-*`). See `README-aws-infrastructure.md` in the release archive.
+
+   * **GCP:** Confirm that `ci360-analytic-mai-airflow-dag-processor` is bound to your IAM service account with
+     `roles/iam.workloadIdentityUser`. See step 4, "(GCP only) Bind Additional Service Accounts", in
+     [Configure the Kubernetes Environment](#configure-the-kubernetes-environment).
+
+   Also add the new `dagProcessor.serviceAccount.annotations` block from the updated `values-<aws|azure|gcp>.yaml`
+   to your values file.
+
+5. Execute the Upgrade
    ```sh
       helm upgrade --install ci360-analytic-mai ci360-helm-charts/sas-marketing-ai \
       --version <NEW_VERSION> \
       --namespace <namespace> \
-      --values ./values-<aws|azure>.yaml \
+      --values ./values-<aws|azure|gcp>.yaml \
       --timeout 20m
    ```
 
@@ -1561,12 +1601,19 @@ Here are the upgrade steps for the SAS 360 Marketing AI Local Agent deployment:
       3.  The upgrade uses Helm's smart update mechanism—only changed resources will be updated
       4.  For production environments, always backup before upgrading
 
-5. Wait for Pods to Be Ready
+   > **Note:** For existing AWS and Azure deployments, after the Helm upgrade in step 5 and before the readiness check in step 6, restart the DAG processor and wait for the rollout. ServiceAccount annotation changes alone do not recreate pods; new pods are required for cloud identity credential injection. Replace the release label value if necessary.
+
+   ```sh
+      kubectl -n <namespace> rollout restart deployment -l component=dag-processor,release=ci360-analytic-mai
+      kubectl -n <namespace> rollout status deployment -l component=dag-processor,release=ci360-analytic-mai --timeout=600s
+   ```
+
+6. Wait for Pods to Be Ready
    ```sh
       kubectl -n <namespace> wait --for=condition=ready pod --selector='!job-name' --timeout=600s
    ```
 
-6. Verify Deployment Success
+7. Verify Deployment Success
    
    [Run Helm Tests and Verify Deployment](#run-helm-tests-and-verify-deployment)
 
