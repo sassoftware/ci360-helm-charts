@@ -255,6 +255,24 @@ entries:
     version: 0.42.0
   sas-marketing-decisioning:
   - apiVersion: v2
+    appVersion: 0.68.0
+    created: "2026-12-11T08:04:18.546546983Z"
+    dependencies:
+    - name: subjectcontact
+      repository: file://./subjectcontact
+      version: 0.68.0
+    - condition: postgres.installOperator
+      name: cloudnative-pg
+      repository: https://cloudnative-pg.github.io/charts
+      version: 0.29.0
+    description: A Helm chart for native components of CI360 Marketing Decisioning
+    digest: 91f64d4270e9b15975f08fea9965dfb01b76971caf261881be8801208f50ab37
+    name: sas-marketing-decisioning
+    type: application
+    urls:
+    - marketing-decisioning/sas-marketing-decisioning-0.68.0.tgz
+    version: 0.68.0
+  - apiVersion: v2
     appVersion: 0.65.0
     created: "2026-10-01T08:26:28.054125318Z"
     dependencies:
@@ -312,4 +330,4 @@ entries:
     urls:
     - marketing-decisioning/sas-marketing-decisioning-0.62.0.tgz
     version: 0.62.0
-generated: "2026-12-08T13:54:44.683130133Z"
+generated: "2026-12-11T08:04:18.536729314Z"
